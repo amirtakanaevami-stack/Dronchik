@@ -1,0 +1,22 @@
+plugins {
+    id 'java'
+}
+
+group = 'me.custom'
+version = '1.0'
+
+repositories {
+    mavenCentral()
+    maven {https://papermc.io
+        name = 'papermc-repo'
+        url = uri('https://papermc.io')
+    }
+}
+
+dependencies {
+    compileOnly 'io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT'
+}
+
+java {
+    toolchain.languageVersion.set(JavaLanguageVersion.of(21))
+}
