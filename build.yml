@@ -14,10 +14,13 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-      - name: Build with Maven
-        run: mvn clean package
+      - name: Build with Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Run build
+        run: gradle build
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: DronchikMace-Plugin
-          path: target/DronchikMace-1.0.jar
+          path: build/libs/DronchikMace-1.0.jar
+
