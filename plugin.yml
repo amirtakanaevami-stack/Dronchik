@@ -1,0 +1,8 @@
+name: DronchikMace
+version: 1.0
+main: me.custom.dronchik.DronchikPlugin
+api-version: '1.21.11'
+commands:
+  dronchik:
+    description: Выдаёт Копьё-Булаву
+    permission: dronchik.give
