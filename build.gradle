@@ -7,7 +7,7 @@ version = '1.0'
 
 repositories {
     mavenCentral()
-    maven {
+    maven {https://papermc.io
         url = uri('https://papermc.io' + '/repository/maven-public/')
     }
 }
