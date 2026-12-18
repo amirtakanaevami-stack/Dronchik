@@ -3,16 +3,15 @@ package me.custom.dronchik;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.ItemAttributeModifiers;
 import io.papermc.paper.datacomponent.item.KineticWeapon;
+import io.papermc.paper.datacomponent.item.UseEffects;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
-import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -34,16 +33,12 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 public class DronchikPlugin extends JavaPlugin implements Listener {
 
     private NamespacedKey customWeaponKey;
-    private NamespacedKey speedBonusKey;
-    private final Map<UUID, Long> cooldowns = new HashMap<>();
 
     private static final Set<Enchantment> EXTRA_ENCHANTS = Set.of(
             Enchantment.SHARPNESS,
@@ -56,33 +51,7 @@ public class DronchikPlugin extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         customWeaponKey = new NamespacedKey(this, "dronchik_mace");
-        speedBonusKey = new NamespacedKey(this, "spear_no_slow");
         getServer().getPluginManager().registerEvents(this, this);
-
-        // Мгновенно убираем замедление при зажатии ПКМ и сразу возвращаем норму при отпускании
-        Bukkit.getScheduler().runTaskTimer(this, () -> {
-            for (Player player : Bukkit.getOnlinePlayers()) {
-                AttributeInstance speedAttr = player.getAttribute(Attribute.MOVEMENT_SPEED);
-                if (speedAttr == null) continue;
-
-                boolean holdingSpearRmb = player.isHandRaised() && isDronchikMace(player.getInventory().getItemInMainHand());
-
-                if (holdingSpearRmb) {
-                    if (speedAttr.getModifier(speedBonusKey) == null) {
-                        // Компенсируем замедление от зажатия ПКМ (+250% к базовой скорости во время замедления)
-                        speedAttr.addTransientModifier(new AttributeModifier(
-                                speedBonusKey,
-                                2.5,
-                                AttributeModifier.Operation.MULTIPLY_SCALAR_1
-                        ));
-                    }
-                } else {
-                    if (speedAttr.getModifier(speedBonusKey) != null) {
-                        speedAttr.removeModifier(speedBonusKey);
-                    }
-                }
-            }
-        }, 1L, 1L);
     }
 
     @Override
@@ -99,12 +68,24 @@ public class DronchikPlugin extends JavaPlugin implements Listener {
         ItemStack item = new ItemStack(Material.MACE);
         ItemStack vanillaSpear = new ItemStack(Material.GOLDEN_SPEAR);
 
+        // 1. Текстура и 3D-модель золотого копья
         item.setData(DataComponentTypes.ITEM_MODEL, Key.key("minecraft", "golden_spear"));
 
+        // 2. Механика ПКМ как у золотого копья 1.21.11
         KineticWeapon kinetic = vanillaSpear.getData(DataComponentTypes.KINETIC_WEAPON);
         if (kinetic != null) {
             item.setData(DataComponentTypes.KINETIC_WEAPON, kinetic);
         }
+
+        // 3. Убираем замедление при зажатии ПКМ и разрешаем обычный спринт (Ctrl) без растяжения экрана
+        item.setData(DataComponentTypes.USE_EFFECTS, UseEffects.useEffects()
+                .canSprint(true)
+                .speedMultiplier(1.0f)
+                .build()
+        );
+
+        // 4. Убираем любое КД на использование
+        item.unsetData(DataComponentTypes.USE_COOLDOWN);
 
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Component.text("Копьё-Булава", NamedTextColor.GOLD)
@@ -113,6 +94,7 @@ public class DronchikPlugin extends JavaPlugin implements Listener {
         meta.getPersistentDataContainer().set(customWeaponKey, PersistentDataType.BYTE, (byte) 1);
         item.setItemMeta(meta);
 
+        // 5. Характеристики булавы + дальность копья (+1.5 блока)
         ItemAttributeModifiers.Builder attrBuilder = ItemAttributeModifiers.itemAttributes();
         attrBuilder.addModifier(
                 Attribute.ATTACK_DAMAGE,
@@ -138,12 +120,6 @@ public class DronchikPlugin extends JavaPlugin implements Listener {
     private void triggerDash(Player player, ItemStack item) {
         int lungeLevel = item.getEnchantmentLevel(Enchantment.LUNGE);
         if (lungeLevel <= 0) return;
-
-        long now = System.currentTimeMillis();
-        long lastUse = cooldowns.getOrDefault(player.getUniqueId(), 0L);
-        if (now - lastUse < 2000) return;
-
-        cooldowns.put(player.getUniqueId(), now);
 
         double power = 0.8 + (lungeLevel * 0.35);
 
