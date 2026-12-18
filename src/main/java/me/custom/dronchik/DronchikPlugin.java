@@ -7,6 +7,7 @@ import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
@@ -29,6 +30,8 @@ import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
@@ -54,6 +57,16 @@ public class DronchikPlugin extends JavaPlugin implements Listener {
     public void onEnable() {
         customWeaponKey = new NamespacedKey(this, "dronchik_mace");
         getServer().getPluginManager().registerEvents(this, this);
+
+        // Убираем замедление, пока игрок зажимает ПКМ с Копьём-Булавой
+        Bukkit.getScheduler().runTaskTimer(this, () -> {
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                if (player.isHandRaised() && isDronchikMace(player.getInventory().getItemInMainHand())) {
+                    // Накладываем невидимый эффект Скорости II на 5 тиков, чтобы полностью компенсировать замедление от ПКМ
+                    player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 6, 1, false, false, false));
+                }
+            }
+        }, 1L, 2L);
     }
 
     @Override
@@ -70,10 +83,8 @@ public class DronchikPlugin extends JavaPlugin implements Listener {
         ItemStack item = new ItemStack(Material.MACE);
         ItemStack vanillaSpear = new ItemStack(Material.GOLDEN_SPEAR);
 
-        // 1. Текстура и 3D-модель золотого копья
         item.setData(DataComponentTypes.ITEM_MODEL, Key.key("minecraft", "golden_spear"));
 
-        // 2. Механика ПКМ (выпад/разгон) как у золотого копья 1.21.11
         KineticWeapon kinetic = vanillaSpear.getData(DataComponentTypes.KINETIC_WEAPON);
         if (kinetic != null) {
             item.setData(DataComponentTypes.KINETIC_WEAPON, kinetic);
@@ -82,14 +93,10 @@ public class DronchikPlugin extends JavaPlugin implements Listener {
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Component.text("Копьё-Булава", NamedTextColor.GOLD)
                 .decoration(TextDecoration.ITALIC, false));
-        
-        // 3. Делаем прочность бесконечной
         meta.setUnbreakable(true);
-        
         meta.getPersistentDataContainer().set(customWeaponKey, PersistentDataType.BYTE, (byte) 1);
         item.setItemMeta(meta);
 
-        // 4. Характеристики булавы + дальность копья (+1.5 блока)
         ItemAttributeModifiers.Builder attrBuilder = ItemAttributeModifiers.itemAttributes();
         attrBuilder.addModifier(
                 Attribute.ATTACK_DAMAGE,
@@ -113,13 +120,12 @@ public class DronchikPlugin extends JavaPlugin implements Listener {
     }
 
     private void triggerDash(Player player, ItemStack item) {
-        // Рывок срабатывает ТОЛЬКО если наложено зачарование Выпад (Lunge)
         int lungeLevel = item.getEnchantmentLevel(Enchantment.LUNGE);
         if (lungeLevel <= 0) return;
 
         long now = System.currentTimeMillis();
         long lastUse = cooldowns.getOrDefault(player.getUniqueId(), 0L);
-        if (now - lastUse < 2000) return; // Перезарядка 2 секунды
+        if (now - lastUse < 2000) return;
 
         cooldowns.put(player.getUniqueId(), now);
 
@@ -133,7 +139,6 @@ public class DronchikPlugin extends JavaPlugin implements Listener {
         player.getWorld().playSound(player.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 1.0f, 1.2f);
     }
 
-    // Shift + ЛКМ по воздуху или блоку
     @EventHandler
     public void onShiftLeftClickBlockOrAir(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) return;
@@ -148,7 +153,6 @@ public class DronchikPlugin extends JavaPlugin implements Listener {
         triggerDash(player, mainHand);
     }
 
-    // Shift + ЛКМ при ударе по мобу или игроку
     @EventHandler
     public void onShiftLeftClickEntity(EntityDamageByEntityEvent event) {
         if (!(event.getDamager() instanceof Player player)) return;
@@ -160,7 +164,6 @@ public class DronchikPlugin extends JavaPlugin implements Listener {
         triggerDash(player, mainHand);
     }
 
-    // Совмещение чар булавы и копья в наковальне
     @EventHandler
     public void onAnvilPrepare(PrepareAnvilEvent event) {
         ItemStack first = event.getInventory().getFirstItem();
