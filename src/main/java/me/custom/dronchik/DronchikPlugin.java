@@ -12,6 +12,7 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -30,8 +31,6 @@ import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
@@ -43,6 +42,7 @@ import java.util.UUID;
 public class DronchikPlugin extends JavaPlugin implements Listener {
 
     private NamespacedKey customWeaponKey;
+    private NamespacedKey speedBonusKey;
     private final Map<UUID, Long> cooldowns = new HashMap<>();
 
     private static final Set<Enchantment> EXTRA_ENCHANTS = Set.of(
@@ -56,17 +56,33 @@ public class DronchikPlugin extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         customWeaponKey = new NamespacedKey(this, "dronchik_mace");
+        speedBonusKey = new NamespacedKey(this, "spear_no_slow");
         getServer().getPluginManager().registerEvents(this, this);
 
-        // Убираем замедление, пока игрок зажимает ПКМ с Копьём-Булавой
+        // Мгновенно убираем замедление при зажатии ПКМ и сразу возвращаем норму при отпускании
         Bukkit.getScheduler().runTaskTimer(this, () -> {
             for (Player player : Bukkit.getOnlinePlayers()) {
-                if (player.isHandRaised() && isDronchikMace(player.getInventory().getItemInMainHand())) {
-                    // Накладываем невидимый эффект Скорости II на 5 тиков, чтобы полностью компенсировать замедление от ПКМ
-                    player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 6, 1, false, false, false));
+                AttributeInstance speedAttr = player.getAttribute(Attribute.MOVEMENT_SPEED);
+                if (speedAttr == null) continue;
+
+                boolean holdingSpearRmb = player.isHandRaised() && isDronchikMace(player.getInventory().getItemInMainHand());
+
+                if (holdingSpearRmb) {
+                    if (speedAttr.getModifier(speedBonusKey) == null) {
+                        // Компенсируем замедление от зажатия ПКМ (+250% к базовой скорости во время замедления)
+                        speedAttr.addTransientModifier(new AttributeModifier(
+                                speedBonusKey,
+                                2.5,
+                                AttributeModifier.Operation.MULTIPLY_SCALAR_1
+                        ));
+                    }
+                } else {
+                    if (speedAttr.getModifier(speedBonusKey) != null) {
+                        speedAttr.removeModifier(speedBonusKey);
+                    }
                 }
             }
-        }, 1L, 2L);
+        }, 1L, 1L);
     }
 
     @Override
